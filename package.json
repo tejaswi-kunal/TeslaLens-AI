@@ -1,0 +1,29 @@
+{
+  "name": "tesla-revenue-chatbot",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Tesla revenue report RAG chatbot powered by Groq and Pinecone",
+  "main": "query.js",
+  "scripts": {
+    "start": "node query.js",
+    "index": "node indexing.js",
+    "index:dry": "node indexing.js --dry-run",
+    "index:force": "node indexing.js --force"
+  },
+  "keywords": ["tesla", "rag", "chatbot", "groq", "pinecone"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@langchain/community": "^1.1.29",
+    "@langchain/core": "^1.2.0",
+    "@langchain/google-genai": "^2.2.0",
+    "@langchain/groq": "^1.0.0",
+    "@langchain/pinecone": "^1.0.3",
+    "@langchain/textsplitters": "^1.0.1",
+    "@pinecone-database/pinecone": "^5.1.2",
+    "dotenv": "^16.4.7",
+    "groq-sdk": "^1.6.0",
+    "pdf-parse": "^2.4.5",
+    "readline-sync": "^1.4.10"
+  }
+}
