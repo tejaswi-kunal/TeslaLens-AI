@@ -32,9 +32,9 @@ const RERANK_SCORE_THRESHOLD = 0.12;
 const DENSE_TOP_K = 12;
 const BM25_TOP_K = 12;
 const RRF_K = 60;
-const MAX_CANDIDATES_TO_RERANK = 18;
-const MAX_RETURNED_CHUNKS = 5;
-const MAX_CONTEXT_CHARS = 5200;
+const MAX_CANDIDATES_TO_RERANK = 30;
+const MAX_RETURNED_CHUNKS = 6;
+const MAX_CONTEXT_CHARS = 7200;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -65,6 +65,28 @@ function normalizePeriodTag(raw) {
     }
 
     return null;
+}
+
+/**
+ * Extract any period tags (e.g. "Q1-26", "Q1 2026") mentioned inside query strings
+ * so comparison queries automatically preserve balanced per-period coverage.
+ */
+function inferPeriodsFromQueries(queries) {
+    const found = new Set();
+    for (const q of queries) {
+        const text = String(q || '');
+        const qMatches = text.matchAll(/\bQ([1-4])[-\s_]*(?:20)?(2[56])\b/gi);
+        for (const m of qMatches) {
+            const tag = `Q${m[1]}-${m[2]}`;
+            if (VALID_PERIODS.has(tag)) {
+                found.add(tag);
+            }
+        }
+        if (/\b(?:FY[-\s_]*(?:20)?25|2025\s*10-?K|FY\s*2025)\b/i.test(text)) {
+            found.add('FY-25');
+        }
+    }
+    return [...found];
 }
 
 /**
@@ -340,7 +362,28 @@ function createRetriever() {
             return [];
         }
 
-        const pool = candidates.slice(0, MAX_CANDIDATES_TO_RERANK);
+        // Balance candidates across requested periods BEFORE cross-encoder reranking so earlier periods don't starve later ones
+        let pool = [];
+        if (targetPeriods.length > 1) {
+            const perPeriodLimit = Math.max(6, Math.ceil(MAX_CANDIDATES_TO_RERANK / targetPeriods.length));
+            const pickedIds = new Set();
+            for (const period of targetPeriods) {
+                const group = candidates.filter((c) => c.metadata?.period === period).slice(0, perPeriodLimit);
+                for (const item of group) {
+                    pool.push(item);
+                    pickedIds.add(item.id);
+                }
+            }
+            for (const item of candidates) {
+                if (pool.length >= MAX_CANDIDATES_TO_RERANK) break;
+                if (!pickedIds.has(item.id)) {
+                    pool.push(item);
+                    pickedIds.add(item.id);
+                }
+            }
+        } else {
+            pool = candidates.slice(0, MAX_CANDIDATES_TO_RERANK);
+        }
         const rerankRes = await retryTransient(() =>
             pinecone.inference.rerank(
                 RERANK_MODEL,
@@ -365,18 +408,30 @@ function createRetriever() {
             return [];
         }
 
-        // Balance results across requested periods for multi-period comparison queries
+        // Round-robin across requested periods so 3-4 period queries include top hit for every period first
         let selected = [];
         if (targetPeriods.length > 1) {
-            const perPeriodCap = Math.max(2, Math.floor(MAX_RETURNED_CHUNKS / targetPeriods.length));
+            const perPeriodBuckets = targetPeriods.map((period) =>
+                passed.filter((c) => c.metadata?.period === period)
+            );
             const seen = new Set();
+            let depth = 0;
 
-            for (const period of targetPeriods) {
-                const matching = passed.filter((c) => c.metadata?.period === period).slice(0, perPeriodCap);
-                for (const item of matching) {
-                    selected.push(item);
-                    seen.add(item.id);
+            while (selected.length < MAX_RETURNED_CHUNKS) {
+                let added = false;
+                for (const bucket of perPeriodBuckets) {
+                    if (depth < bucket.length) {
+                        const item = bucket[depth];
+                        if (!seen.has(item.id)) {
+                            selected.push(item);
+                            seen.add(item.id);
+                        }
+                        added = true;
+                        if (selected.length >= MAX_RETURNED_CHUNKS) break;
+                    }
                 }
+                if (!added) break;
+                depth += 1;
             }
 
             for (const item of passed) {
@@ -413,13 +468,15 @@ function createRetriever() {
         const cleanQueries = (Array.isArray(queries) ? queries : [queries])
             .map((q) => String(q || '').trim())
             .filter(Boolean)
-            .slice(0, 3);
+            .slice(0, 4);
 
         if (cleanQueries.length === 0) {
             return { results: [], usedFilter: null, fallbackUsed: false };
         }
 
         const filter = normalizeFilters({ periods, sections, requireTable });
+        const balancePeriods =
+            filter.periods.length > 0 ? filter.periods : inferPeriodsFromQueries(cleanQueries);
         // Always rerank using the LLM-rewritten standalone queries so pronoun follow-ups score accurately
         const rerankQuery = cleanQueries.join(' ') || userQuestion;
 
@@ -466,7 +523,7 @@ function createRetriever() {
             }
 
             const sortedCandidates = [...merged.values()].sort((a, b) => b.rrfScore - a.rrfScore);
-            return rerankAndSelect(rerankQuery, sortedCandidates, activeFilter.periods);
+            return rerankAndSelect(rerankQuery, sortedCandidates, balancePeriods);
         }
 
         let results = await executePasses(filter);
@@ -500,6 +557,7 @@ export {
     VALID_SECTIONS,
     RERANK_SCORE_THRESHOLD,
     normalizePeriodTag,
+    inferPeriodsFromQueries,
     normalizeFilters,
     createRetriever,
 };

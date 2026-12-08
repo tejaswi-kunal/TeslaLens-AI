@@ -22,9 +22,6 @@ const isForceReindex = process.argv.includes('--force');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Load checkpoint mapping chunk IDs to their indexed content hashes.
- */
 function loadCheckpoint() {
     if (isForceReindex || !fs.existsSync(PATHS.checkpointPath)) {
         return {};
@@ -38,9 +35,7 @@ function loadCheckpoint() {
     }
 }
 
-/**
- * Persist indexing progress so interrupted runs resume without re-embedding uploaded chunks.
- */
+
 function saveCheckpoint(indexedMap) {
     fs.mkdirSync(PATHS.dataDir, { recursive: true });
     fs.writeFileSync(
@@ -57,9 +52,7 @@ function saveCheckpoint(indexedMap) {
     );
 }
 
-/**
- * Retry wrapper with exponential backoff + jitter for rate-limit (429) and transient errors.
- */
+
 async function withRateLimitRetry(fn, label) {
     let attempt = 0;
 
@@ -89,10 +82,7 @@ async function withRateLimitRetry(fn, label) {
     }
 }
 
-/**
- * Call Gemini batchEmbedContents directly so rate-limit errors are thrown instead of
- * being swallowed into empty [] vectors by LangChain's Promise.allSettled wrapper.
- */
+
 async function embedBatchStrict(embeddings, texts) {
     const requests = texts.map((text) => embeddings._convertToContent(text));
     const response = await embeddings.client.batchEmbedContents({ requests });
@@ -113,9 +103,7 @@ async function embedBatchStrict(embeddings, texts) {
     return vectors;
 }
 
-/**
- * Load all PDFs from docs/ and produce structural chunks + local BM25 chunk store.
- */
+
 async function buildAllChunks() {
     if (!fs.existsSync(PATHS.docsDir)) {
         throw new Error(`Docs directory not found: ${PATHS.docsDir}`);

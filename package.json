@@ -8,9 +8,17 @@
     "start": "node query.js",
     "index": "node indexing.js",
     "index:dry": "node indexing.js --dry-run",
-    "index:force": "node indexing.js --force"
+    "index:force": "node indexing.js --force",
+    "graph:index": "node graphIndexing.js",
+    "graph:dry": "node graphIndexing.js --dry-run"
   },
-  "keywords": ["tesla", "rag", "chatbot", "groq", "pinecone"],
+  "keywords": [
+    "tesla",
+    "rag",
+    "chatbot",
+    "groq",
+    "pinecone"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {
@@ -23,6 +31,7 @@
     "@pinecone-database/pinecone": "^5.1.2",
     "dotenv": "^16.4.7",
     "groq-sdk": "^1.6.0",
+    "neo4j-driver": "^6.3.2",
     "pdf-parse": "^2.4.5",
     "readline-sync": "^1.4.10"
   }

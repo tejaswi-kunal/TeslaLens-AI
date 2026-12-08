@@ -48,10 +48,6 @@ const SECTION_RULES = [
     },
 ];
 
-/**
- * Collapse wide-tracked PDF titles like "F I N A N C I A L \tS U M M A R Y" into "FINANCIAL SUMMARY"
- * without altering normal prose lines.
- */
 function collapseWideTrackedLine(line) {
     const tokens = line.trim().split(/[ \t]+/).filter(Boolean);
     if (tokens.length < 4) {
@@ -80,9 +76,6 @@ function collapseWideTrackedLine(line) {
     return collapsed.join(' ').replace(/\s{2,}/g, ' ').trim();
 }
 
-/**
- * Normalize raw PDF page text while preserving line and paragraph breaks.
- */
 function normalizePdfText(rawText) {
     if (!rawText) {
         return '';
@@ -99,17 +92,12 @@ function normalizePdfText(rawText) {
         .trim();
 }
 
-/**
- * Build a standardized period tag like "Q1-26" or "FY-25" for explicit metadata filtering.
- */
+
 function formatPeriodTag(quarter, fiscalYear) {
     const shortYear = String(fiscalYear).slice(-2);
     return `${quarter}-${shortYear}`;
 }
 
-/**
- * Construct uniform document-level metadata object.
- */
 function createDocMeta(sourceFile, docType, fiscalYear, quarter, docTitle) {
     return {
         sourceFile,
@@ -121,9 +109,7 @@ function createDocMeta(sourceFile, docType, fiscalYear, quarter, docTitle) {
     };
 }
 
-/**
- * Infer document-level metadata (docType, fiscalYear, quarter, period, docTitle) from filename and cover text.
- */
+
 function parseDocumentMetadata(fileName, pages) {
     const quarterlyMatch = fileName.match(/Q([1-4])[-_ ]?(20\d{2})/i);
     if (quarterlyMatch) {
@@ -166,9 +152,7 @@ function parseDocumentMetadata(fileName, pages) {
     return createDocMeta(fileName, 'report', fiscalYear, 'FY', fileName.replace(/\.pdf$/i, ''));
 }
 
-/**
- * Detect whether a text block contains structured tables (numeric or multi-column tab-separated).
- */
+
 function detectHasTable(text) {
     const lines = text.split('\n').filter((line) => line.trim().length > 0);
     let tableRowCount = 0;
@@ -184,9 +168,6 @@ function detectHasTable(text) {
     return tableRowCount >= 2;
 }
 
-/**
- * Determine whether a line looks like a structural heading or 10-K Item header.
- */
 function isHeadingLine(line) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.length > 110) {
@@ -211,9 +192,6 @@ function isHeadingLine(line) {
     return noTerminalPeriod && words.length >= 1 && words.length <= 12 && mostlyUpperOrTitle && !/^\d+$/.test(trimmed);
 }
 
-/**
- * Map top-level SEC Form 10-K / 10-Q Item headers to canonical sections.
- */
 function mapItemToSection(heading) {
     const match = (heading || '').match(/^ITEM\s+(\d+[A-Z]?)\./i);
     if (!match) {
@@ -233,9 +211,7 @@ function mapItemToSection(heading) {
     return 'business_overview';
 }
 
-/**
- * Classify a text block into a canonical section, prioritizing heading over body text.
- */
+
 function classifySection(heading, text, fallbackSection = 'general', lockedSection = null) {
     if (lockedSection) {
         return lockedSection;
@@ -261,9 +237,7 @@ function classifySection(heading, text, fallbackSection = 'general', lockedSecti
     return fallbackSection;
 }
 
-/**
- * Detect whether a page is just a table-of-contents or bare page number without substantive content.
- */
+
 function isLowValuePage(cleanText, pageNumber) {
     const withoutPageNum = cleanText
         .replace(new RegExp(`(^|\\n)${pageNumber}(\\n|$)`, 'g'), '')
@@ -283,9 +257,7 @@ function isLowValuePage(cleanText, pageNumber) {
     return false;
 }
 
-/**
- * Split text cleanly along line/paragraph boundaries while preserving table rows together.
- */
+
 function splitByStructuralBlocks(text, maxChars) {
     if (text.length <= maxChars) {
         return [text];
@@ -337,9 +309,7 @@ function splitByStructuralBlocks(text, maxChars) {
     return chunks;
 }
 
-/**
- * Extract structural sections from a single 10-K page by splitting on heading lines.
- */
+
 function splitPageIntoSections(cleanText, activeHeading) {
     const lines = cleanText.split('\n');
     const sections = [];
@@ -373,9 +343,7 @@ function splitPageIntoSections(cleanText, activeHeading) {
     return { sections, lastHeading: currentHeading };
 }
 
-/**
- * Build an informative contextual prefix prepended to every structural chunk.
- */
+
 function buildChunkRecord(docMeta, pageNumber, chunkIndex, heading, section, bodyText) {
     const safePrefix = docMeta.sourceFile.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
     const id = `${safePrefix}__p${String(pageNumber).padStart(3, '0')}__c${String(chunkIndex).padStart(2, '0')}`;
@@ -407,9 +375,7 @@ function buildChunkRecord(docMeta, pageNumber, chunkIndex, heading, section, bod
     return { id, contentHash, text, metadata };
 }
 
-/**
- * Structurally chunk all pages of a PDF document into metadata-rich records.
- */
+
 function chunkDocument(fileName, pages) {
     const docMeta = parseDocumentMetadata(fileName, pages);
     const records = [];
